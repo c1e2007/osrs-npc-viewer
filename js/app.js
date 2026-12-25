@@ -15,7 +15,8 @@ for (const [key, cfg] of Object.entries(DATASETS)) {
   sets[key] = { ...cfg, key, data: {}, textures: null, cache: new Map(), combat: null };
 }
 
-const state = { set: sets.osrs, kind: 'npc', list: [] };
+const state = { set: sets.osrs, kind: 'npc', type: '', list: [] }; // type: which effects tab
+const tabType = (effectType) => (effectType === 'projectile' || effectType === 'ground' ? effectType : 'rest');
 const $ = (s) => document.querySelector(s);
 const grid = $('#grid'), spacer = $('#spacer'), scroller = $('#scroller');
 
@@ -64,14 +65,15 @@ function applyFilter() {
   const q = $('#filter').value.trim().toLowerCase();
   const animOnly = $('#animonly').checked;
   const combatOnly = state.kind === 'npc' && $('#combatonly').checked;
-  const type = state.kind === 'fx' ? $('#fxtype').value : '';
+  const type = state.kind === 'fx' ? state.type : '';
   let list = items.filter((it) => (!q || it.name.toLowerCase().includes(q) || String(it.id) === q) && (!animOnly || it.fm >= 0)
-    && (!combatOnly || (it.combat > 0 && state.set.combat.fms.has(it.fm))) && (!type || it.type === type));
+    && (!combatOnly || (it.combat > 0 && state.set.combat.fms.has(it.fm))) && (!type || tabType(it.type) === type));
   const sort = $('#sort').value;
   if (sort === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
   else if (sort === 'combat') list = list.slice().sort((a, b) => b.combat - a.combat || a.name.localeCompare(b.name));
   state.list = list;
-  $('#status').textContent = `${list.length.toLocaleString()} ${KIND_WORD[state.kind]}s`;
+  const word = state.kind === 'fx' ? { projectile: 'projectiles', ground: 'ground & area effects', rest: 'other effects' }[type] : `${KIND_WORD[state.kind]}s`;
+  $('#status').textContent = `${list.length.toLocaleString()} ${word}`;
   scroller.scrollTop = 0;
   layout();
 }
@@ -280,12 +282,12 @@ function closeModal() {
 }
 
 // ---------- ui wiring ----------
-async function setKind(kind) {
+async function setKind(kind, type = state.type) {
   state.kind = kind;
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.kind === kind));
+  state.type = kind === 'fx' ? type || 'projectile' : '';
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.kind === kind && (t.dataset.type || '') === state.type));
   $('#sort option[value=combat]').hidden = kind !== 'npc';
   $('#combatonly-label').hidden = kind !== 'npc';
-  $('#fxtype').hidden = kind !== 'fx';
   if (kind !== 'npc' && $('#sort').value === 'combat') $('#sort').value = 'id';
   const set = state.set;
   try {
@@ -313,13 +315,12 @@ $('#cache').addEventListener('change', async () => {
   history.replaceState(null, '', location.pathname + (key === 'osrs' ? '' : '#' + key));
   await setDataset(key);
 });
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setKind(t.dataset.kind)));
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setKind(t.dataset.kind, t.dataset.type)));
 let ft;
 $('#filter').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(applyFilter, 150); });
 $('#sort').addEventListener('change', applyFilter);
 $('#animonly').addEventListener('change', applyFilter);
 $('#combatonly').addEventListener('change', applyFilter);
-$('#fxtype').addEventListener('change', applyFilter);
 $('#prev').addEventListener('click', () => step(-1));
 $('#next').addEventListener('click', () => step(1));
 $('#combat-filter').addEventListener('input', () => {
@@ -351,6 +352,7 @@ $('#stop').addEventListener('click', () => { if (viewer) viewer.stop(); document
   await setDataset(key);
   if (id !== undefined) {
     const it = state.set.data[kind]?.find((x) => x.id === +id);
+    if (it && kind === 'fx') await setKind('fx', tabType(it.type)); // so the right tab is behind it
     if (it) openItem(it);
   }
 })();

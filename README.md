@@ -34,7 +34,7 @@ Not supported yet: the newer "skeletal" animation system (about 1,100 animations
 ## Combat animations and effects
 
 - **Combat animations only** (NPCs tab) lists NPCs that have a combat level and combat animations on their skeleton. Opening one shows only those animations: attacks, blocks and deaths.
-- **Effects** tab: projectiles, ground and area attacks, impacts and other spot animations, each shown on a floor marked in game tiles. Step through them with the arrow keys.
+- **Projectiles**, **Ground & AoE** and **Other effects** tabs: spot animations, each shown on a floor marked in game tiles. Step through them with the arrow keys.
 
 The game files do not say which animation is a combat one, or what kind an effect is. Old School entries are read from the names RuneLite gives them. The RuneScape caches have no names: entries identical to an Old School one borrow its name, and the rest are estimates, shown as "Likely attack" and so on. Expect some misses and some wrong ones. Effects that depend on particles show little or nothing.
 

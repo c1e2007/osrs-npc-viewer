@@ -18,7 +18,9 @@
   <nav>
     <button class="tab on" data-kind="npc">NPCs</button>
     <button class="tab" data-kind="loc">Objects</button>
-    <button class="tab" data-kind="fx">Effects</button>
+    <button class="tab" data-kind="fx" data-type="projectile">Projectiles</button>
+    <button class="tab" data-kind="fx" data-type="ground">Ground &amp; AoE</button>
+    <button class="tab" data-kind="fx" data-type="rest">Other effects</button>
   </nav>
   <div class="tools">
     <input id="filter" type="search" placeholder="Filter by name or ID…" autocomplete="off">
@@ -26,13 +28,6 @@
       <option value="id">Sort: ID</option>
       <option value="name">Sort: Name</option>
       <option value="combat">Sort: Combat level</option>
-    </select>
-    <select id="fxtype" title="Kind of effect" hidden>
-      <option value="">All effects</option>
-      <option value="ground">Ground &amp; area (AoE)</option>
-      <option value="projectile">Projectiles</option>
-      <option value="impact">Impacts</option>
-      <option value="other">Everything else</option>
     </select>
     <label><input id="animonly" type="checkbox"> Animated only</label>
     <label id="combatonly-label" title="NPCs with a combat level and combat animations. Their animation list then shows only those."><input id="combatonly" type="checkbox"> Combat animations only</label>
