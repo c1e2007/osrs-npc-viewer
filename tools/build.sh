@@ -26,7 +26,7 @@ mkdir -p "$SRC"
 python3 "$HERE/patch_runelite.py" "$SRC"
 mkdir -p "$WORK/classes"
 javac -nowarn -d "$WORK/classes" $(find "$SRC" -name '*.java')
-javac -nowarn -cp "$WORK/classes" -d "$WORK/classes" "$HERE/Extractor.java" "$HERE/Renderer.java"
+javac -nowarn -cp "$WORK/classes" -d "$WORK/classes" "$HERE/Extractor.java" "$HERE/Renderer.java" "$HERE/ModelsAndThumbs.java"
 
 # 3. extract
 java -Xmx6g -cp "$WORK/classes" Extractor "$WORK/raw" "$WORK/data"

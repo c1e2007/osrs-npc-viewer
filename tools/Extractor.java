@@ -23,7 +23,7 @@ public class Extractor
 	static Map<Integer, ModelDefinition> modelCache = new HashMap<>();
 	static ModelLoader modelLoader = new ModelLoader();
 
-	static byte[] read(int idx, int arch, int file) throws IOException
+	public static byte[] read(int idx, int arch, int file) throws IOException
 	{
 		Path p = raw.resolve(idx + "/" + arch + "/" + file + ".bin");
 		return Files.exists(p) ? Files.readAllBytes(p) : null;
@@ -384,7 +384,7 @@ public class Extractor
 	}
 
 	/** Packs thumbnails into 10x10 sheets. */
-	static class Sheet
+	public static class Sheet
 	{
 		static final int CELL = Renderer.SIZE, GRID = 10;
 		Path dir; BufferedImage img; int n = 0, sheetNo = 0;

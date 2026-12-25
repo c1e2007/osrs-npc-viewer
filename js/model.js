@@ -151,6 +151,21 @@ export function applyFrame(m, frame, fm) {
         if (l >= groups.length) continue;
         for (const v of groups[l]) { X[v] += dx; Y[v] += dy; Z[v] += dz; }
       }
+    } else if (type === 2 && fm.r4096) {
+      // 2012-era caches: angles use 4096 steps per circle
+      const k = Math.PI * 2 / 4096;
+      const ax = (dx & 4095) * k, ay = (dy & 4095) * k, az = (dz & 4095) * k;
+      const sx = Math.sin(ax), cx = Math.cos(ax), sy = Math.sin(ay), cy = Math.cos(ay), sz = Math.sin(az), cz = Math.cos(az);
+      for (const l of labels) {
+        if (l >= groups.length) continue;
+        for (const v of groups[l]) {
+          let x = X[v] - ox, y = Y[v] - oy, z = Z[v] - oz, t;
+          if (az !== 0) { t = sz * y + cz * x; y = cz * y - sz * x; x = t; }
+          if (ax !== 0) { t = cx * y - sx * z; z = sx * y + cx * z; y = t; }
+          if (ay !== 0) { t = sy * z + cy * x; z = cy * z - sy * x; x = t; }
+          X[v] = Math.round(x) + ox; Y[v] = Math.round(y) + oy; Z[v] = Math.round(z) + oz;
+        }
+      }
     } else if (type === 2) {
       const rx = (dx & 255) * 8, ry = (dy & 255) * 8, rz = (dz & 255) * 8;
       for (const l of labels) {
