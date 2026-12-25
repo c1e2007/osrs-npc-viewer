@@ -37,8 +37,11 @@ export class Viewer {
     this.camera.updateProjectionMatrix();
   }
 
-  setModel(model) {
+  // opts.floor: height of a floor to stand the model on; opts.turn: degrees to turn the model
+  setModel(model, opts = {}) {
     this.clear();
+    this.floorAt = opts.floor;
+    this.group.rotation.y = -(opts.turn || 0) * Math.PI / 180;
     this.model = model;
     const fc = model.fc;
     // per-face colour, skipping hidden faces
@@ -112,23 +115,85 @@ export class Viewer {
     this.geom.computeBoundingSphere();
   }
 
-  frame() {
-    const box = new THREE.Box3().setFromObject(this.mesh);
+  // Points the camera at the model; `box` defaults to the model as it is now.
+  frame(box = new THREE.Box3().setFromObject(this.mesh)) {
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-    const r = Math.max(size.x, size.y, size.z) || 100;
+    const floor = this.floorAt !== undefined;
+    let r = Math.max(size.x, size.y, size.z) || 100;
+    if (floor) { r = Math.max(r, 220); center.y = Math.max(center.y, this.floorAt + r * 0.12); this.addFloor(box); }
     this.controls.target.copy(center);
-    this.camera.position.set(center.x + r * 0.9, center.y + r * 0.45, center.z + r * 1.6);
+    this.camera.position.set(center.x + r * 0.9, center.y + r * (floor ? 1.0 : 0.45), center.z + r * 1.6);
     this.camera.near = r / 100; this.camera.far = r * 100;
     this.camera.updateProjectionMatrix();
     this.controls.update();
   }
 
+  // A plain floor marked out in game tiles (128 units).
+  addFloor(box) {
+    this.removeFloor();
+    const reach = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
+    const tiles = Math.min(61, Math.max(7, (Math.ceil(reach / 128) + 1) * 2 + 1)), side = tiles * 128;
+    const floor = new THREE.Group();
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(side, side), new THREE.MeshBasicMaterial({ color: 0x5d5748 }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = -2;
+    const grid = new THREE.GridHelper(side, tiles, 0x8d836a, 0x8d836a);
+    grid.position.y = -1;
+    floor.add(plane, grid);
+    floor.position.y = this.floorAt;
+    this.floor = floor;
+    this.scene.add(floor);
+  }
+
+  removeFloor() {
+    if (!this.floor) return;
+    this.scene.remove(this.floor);
+    this.floor.children.forEach((c) => { c.geometry.dispose(); c.material.dispose(); });
+    this.floor = null;
+  }
+
+  // Is there anything to see in the current pose? (some faces opaque enough and not collapsed)
+  hasVisible() {
+    const pos = this.geom.attributes.position, col = this.geom.attributes.color;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      if (col.getW(i) <= 0.05) continue;
+      a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1).sub(a); c.fromBufferAttribute(pos, i + 2).sub(a);
+      if (b.cross(c).length() > 4) return true;
+    }
+    return false;
+  }
+
+  // Frames the camera around everything the animation reaches, so it stays in view.
+  // Returns false if no frame shows anything.
+  fit() {
+    let seen = false;
+    const box = new THREE.Box3(), p = new THREE.Vector3();
+    this.group.updateMatrixWorld(true);
+    for (const fr of this.anim.frames) {
+      resetAnim(this.model);
+      applyFrame(this.model, fr.frame, fr.fm, this.rs);
+      this.updatePositions();
+      // only what can be seen: effects often park faded-out parts far away
+      const pos = this.geom.attributes.position, col = this.geom.attributes.color;
+      this.updateColors();
+      seen = seen || this.hasVisible();
+      for (let i = 0; i < pos.count; i++) {
+        if (col.getW(i) > 0.05) box.expandByPoint(p.fromBufferAttribute(pos, i).applyMatrix4(this.mesh.matrixWorld));
+      }
+    }
+    if (!box.isEmpty()) this.frame(box);
+    return seen;
+  }
+
   // anim: { frames: [{frame, fm, len}] }
-  play(anim) {
+  play(anim, fit = false) {
     this.anim = anim;
+    const seen = fit ? this.fit() : true;
     this.animIndex = 0;
     this.animTime = 0;
     this.showFrame();
+    return seen;
   }
 
   stop() {
@@ -165,6 +230,7 @@ export class Viewer {
   }
 
   clear() {
+    this.removeFloor();
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; }
     this.anim = null;
   }

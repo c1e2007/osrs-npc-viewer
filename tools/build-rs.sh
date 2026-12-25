@@ -22,22 +22,33 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/runelite/rune
 git -C "$WORK/rl" sparse-checkout set cache/src/main/java/net/runelite/cache
 SRC="$WORK/jsrc"; R=net/runelite/cache
 ( cd "$WORK/rl/cache/src/main/java"
-  for f in $R/definitions/loaders/{ModelLoader,FrameLoader,FramemapLoader,SequenceLoader,ObjectLoader,TextureLoader,NpcLoader,EntityOpsLoader}.java \
-           $R/definitions/{ModelDefinition,FrameDefinition,FramemapDefinition,SequenceDefinition,ObjectDefinition,TextureDefinition,NpcDefinition}.java \
+  for f in $R/definitions/loaders/{ModelLoader,FrameLoader,FramemapLoader,SequenceLoader,ObjectLoader,TextureLoader,NpcLoader,EntityOpsLoader,SpotAnimLoader}.java \
+           $R/definitions/{ModelDefinition,FrameDefinition,FramemapDefinition,SequenceDefinition,ObjectDefinition,TextureDefinition,NpcDefinition,SpotAnimDefinition}.java \
            $R/io/InputStream.java $R/models/{CircularAngle,FaceNormal,VertexNormal,JagexColor,Vector3f}.java $R/EntityOpsDefinition.java; do
     mkdir -p "$SRC/$(dirname "$f")"; cp "$f" "$SRC/$f"; done )
 python3 "$HERE/patch_runelite.py" "$SRC"
 mkdir -p "$WORK/classes"
 javac -nowarn -d "$WORK/classes" $(find "$SRC" -name '*.java')
-javac -nowarn -cp "$WORK/classes" -d "$WORK/classes" "$HERE/Extractor.java" "$HERE/Renderer.java" "$HERE/RsDecode.java" "$HERE/RsExtractor.java"
+javac -nowarn -cp "$WORK/classes" -d "$WORK/classes" "$HERE"/{Extractor,Renderer,RsDecode,RsExtractor,FxExtractor}.java
 
 # 3. extract. Both use the material colours of build 736.
 extract() { # <cache id> <site folder> [--header]
   java -Xmx8g -cp "$WORK/classes" RsExtractor "$WORK/raw$1" "$WORK/$2" "$WORK/raw313" ${3:-}
   python3 -I "$HERE/towebp.py" "$WORK/$2/thumbs" "$WORK/$2/webp"
   rm -rf "$WORK/$2/thumbs"; mv "$WORK/$2/webp" "$WORK/$2/thumbs"
-  rm -rf "$SITE/data/$2"; cp -r "$WORK/$2" "$SITE/data/$2"
+  rm -rf "${SITE:?}/data/$2"; cp -r "$WORK/$2" "$SITE/data/$2"
+  local mode=rs; [ -n "${3:-}" ] && mode=rs-header
+  java -Xmx8g -cp "$WORK/classes" FxExtractor $mode "$WORK/raw$1" "$SITE/data/$2"
+  python3 -I "$HERE/towebp.py" "$SITE/data/$2/fx/thumbs" "$WORK/$2/fxthumbs"
+  rm -rf "${SITE:?}/data/$2/fx/thumbs"; mv "$WORK/$2/fxthumbs" "$SITE/data/$2/fx/thumbs"
 }
 extract 313 rs736
 extract 285 rs2013 --header
+
+# combat animations and effect types for all three caches (names come from RuneLite)
+mkdir -p "$WORK/names"
+for f in AnimationID SpotanimID; do
+  curl -sSf -o "$WORK/names/$f.java" "https://raw.githubusercontent.com/runelite/runelite/master/runelite-api/src/main/java/net/runelite/api/gameval/$f.java"
+done
+python3 -I "$HERE/classify.py" "$WORK/names" "$SITE"
 echo "done"

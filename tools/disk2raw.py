@@ -76,7 +76,7 @@ def split(data, n):
         for f in range(n): files[f] += data[q:q + row[f]]; q += row[f]
     return files
 
-for idx in (0, 1, 2, 7, 16, 18, 20, 26):
+for idx in (0, 1, 2, 7, 16, 18, 20, 21, 26):
     fmt, flags, files = table(idx)
     groups = [32] if idx == 2 else list(files)
     ok = bad = nf = 0

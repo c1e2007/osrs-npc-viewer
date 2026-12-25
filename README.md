@@ -31,6 +31,13 @@ The Old School data is built from the OSRS cache **revision 243 (Dec 16, 2026)**
 
 Not supported yet: the newer "skeletal" animation system (about 1,100 animations; around 400 NPCs use it for their idle pose). Textured faces show the texture's average colour instead of the full texture.
 
+## Combat animations and effects
+
+- **Combat animations only** (NPCs tab) lists NPCs that have a combat level and combat animations on their skeleton. Opening one shows only those animations: attacks, blocks and deaths.
+- **Effects** tab: projectiles, ground and area attacks, impacts and other spot animations, each shown on a floor marked in game tiles. Step through them with the arrow keys.
+
+The game files do not say which animation is a combat one, or what kind an effect is. Old School entries are read from the names RuneLite gives them. The RuneScape caches have no names: entries identical to an Old School one borrow its name, and the rest are estimates, shown as "Likely attack" and so on. Expect some misses and some wrong ones. Effects that depend on particles show little or nothing.
+
 ## Rebuilding the data
 
 `tools/build-rs.sh` rebuilds the two RuneScape folders (`data/rs736`, `data/rs2013`) from the [OpenRS2 Archive](https://archive.openrs2.org).

@@ -175,7 +175,7 @@ public class RsDecode
 		return data.p == d.length ? r : null;
 	}
 
-	static class Seq { int[] frames, lengths; int step = -1; }
+	static class Seq { int[] frames, lengths; int step = -1, priority = -1; }
 
 	static Seq seq(byte[] d)
 	{
@@ -193,7 +193,8 @@ public class RsDecode
 				case 2: s.step = in.u16(); break;
 				case 3: in.skip(in.u8()); break;
 				case 4: case 14: case 15: case 16: case 18: break;
-				case 5: case 8: case 9: case 10: case 11: case 17: case 22: case 27: in.u8(); break;
+				case 5: s.priority = in.u8(); break;
+				case 8: case 9: case 10: case 11: case 17: case 22: case 27: in.u8(); break;
 				case 6: case 7: case 19: case 24: case 25: in.u16(); break;
 				case 12: { int n = in.u8(); in.p += 4 * n; break; }
 				case 13: { int n = in.u16(); for (int i = 0; i < n; i++) { int k = in.u8(); if (k > 0) in.p += 3 + 2 * (k - 1); } break; }
@@ -338,11 +339,14 @@ public class RsDecode
 		}
 	}
 
+	/** Every animation any movement set refers to, filled by bas(). */
+	static final Set<Integer> movement = new TreeSet<>();
+
 	/** Movement animations: returns {idle, walk, run, turn1, turn2}. */
 	static int[] bas(byte[] d)
 	{
 		In in = new In(d); int[] r = {-1, -1, -1, -1, -1};
-		java.util.function.IntSupplier anim = () -> { int v = in.big(); return v == 65535 ? -1 : v; };
+		java.util.function.IntSupplier anim = () -> { int v = in.big(); if (v != 65535) movement.add(v); return v == 65535 ? -1 : v; };
 		while (true)
 		{
 			int op = in.u8();
