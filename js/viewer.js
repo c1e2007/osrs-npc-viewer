@@ -69,7 +69,8 @@ export class Viewer {
     let o = 0;
     for (const f of this.faces) {
       let hsl = m.color[f];
-      if (m.tex[f] !== -1 && this.textures[m.tex[f]] !== undefined) hsl = this.textures[m.tex[f]];
+      // RuneScape tints textures with the face colour, so only plain white faces take the texture's colour
+      if (m.tex[f] !== -1 && this.textures[m.tex[f]] !== undefined && (!this.rs || hsl === 127)) hsl = this.textures[m.tex[f]];
       const rgb = hslToRgb(hsl);
       const r = ((rgb >> 16) & 255) / 255, g = ((rgb >> 8) & 255) / 255, b = (rgb & 255) / 255;
       const a = 1 - m.alpha[f] / 255;
@@ -139,7 +140,7 @@ export class Viewer {
     const m = this.model;
     resetAnim(m);
     const fr = this.anim.frames[this.animIndex];
-    if (fr) applyFrame(m, fr.frame, fr.fm);
+    if (fr) applyFrame(m, fr.frame, fr.fm, this.rs);
     this.updatePositions();
     this.updateColors();
   }

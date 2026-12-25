@@ -16,7 +16,9 @@ export function parseModel(dv) {
   const u16 = () => { const v = dv.getUint16(p); p += 2; return v; };
   const i16 = () => { const v = dv.getInt16(p); p += 2; return v; };
   const i32 = () => { const v = dv.getInt32(p); p += 4; return v; };
-  if (i32() !== 0x4F4D3031) throw new Error('bad model');
+  const magic = i32();
+  if (magic !== 0x4F4D3031 && magic !== 0x4F4D3032) throw new Error('bad model');
+  const wide = magic === 0x4F4D3032; // 16-bit vertex and face labels
   const vc = i32(), fc = i32(), flags = u8(); i8();
   const big = flags & 32;
   const vx = new Int32Array(vc), vy = new Int32Array(vc), vz = new Int32Array(vc);
@@ -38,10 +40,10 @@ export function parseModel(dv) {
   if (flags & 2) for (let i = 0; i < fc; i++) tex[i] = i16();
   const rtype = new Uint8Array(fc);
   if (flags & 4) for (let i = 0; i < fc; i++) rtype[i] = u8();
-  const vgroup = new Int32Array(vc).fill(-1);
-  if (flags & 8) for (let i = 0; i < vc; i++) { const g = (flags & 128) ? u16() : u8(); vgroup[i] = g === 65535 ? -1 : g; }
+  const vgroup = new Int16Array(vc).fill(-1);
+  if (flags & 8) for (let i = 0; i < vc; i++) vgroup[i] = wide ? i16() : u8();
   const agroup = new Int16Array(fc).fill(-1);
-  if (flags & 16) for (let i = 0; i < fc; i++) agroup[i] = u8();
+  if (flags & 16) for (let i = 0; i < fc; i++) agroup[i] = wide ? i16() : u8();
   return { vc, fc, vx, vy, vz, fa, fb, fc3: fcc, color, alpha, tex, rtype, vgroup, agroup };
 }
 
@@ -54,7 +56,7 @@ export function mergeModels(parts, recolor, retexture, sx = 128, sy = 128, sz = 
     vx: new Int32Array(vc), vy: new Int32Array(vc), vz: new Int32Array(vc),
     fa: new Int32Array(fc), fb: new Int32Array(fc), fc3: new Int32Array(fc),
     color: new Uint16Array(fc), alpha: new Uint8Array(fc), tex: new Int16Array(fc),
-    rtype: new Uint8Array(fc), vgroup: new Int32Array(vc), agroup: new Int16Array(fc),
+    rtype: new Uint8Array(fc), vgroup: new Int16Array(vc), agroup: new Int16Array(fc),
   };
   let vo = 0, fo = 0;
   for (const m of parts) {
@@ -126,12 +128,20 @@ for (let i = 0; i < 2048; i++) {
   COSINE[i] = Math.trunc(65536 * Math.cos(i * 0.0030679615));
 }
 
+// RuneScape (2012-13) frames use 4096 angle units per turn, OSRS uses 256.
+const SINE12 = new Int32Array(4096), COSINE12 = new Int32Array(4096);
+for (let i = 0; i < 4096; i++) {
+  SINE12[i] = Math.round(65536 * Math.sin(i * Math.PI / 2048));
+  COSINE12[i] = Math.round(65536 * Math.cos(i * Math.PI / 2048));
+}
+
 export function resetAnim(m) {
   m.vx.set(m.baseX); m.vy.set(m.baseY); m.vz.set(m.baseZ); m.alpha.set(m.baseAlpha);
 }
 
 // frame: { n, idx:Int.., x, y, z }, fm: { t:[types], m:[[labels]] }
-export function applyFrame(m, frame, fm) {
+export function applyFrame(m, frame, fm, rs = false) {
+  const sin = rs ? SINE12 : SINE, cos = rs ? COSINE12 : COSINE;
   let ox = 0, oy = 0, oz = 0;
   const X = m.vx, Y = m.vy, Z = m.vz, groups = m.groups;
   for (let k = 0; k < frame.n; k++) {
@@ -151,30 +161,15 @@ export function applyFrame(m, frame, fm) {
         if (l >= groups.length) continue;
         for (const v of groups[l]) { X[v] += dx; Y[v] += dy; Z[v] += dz; }
       }
-    } else if (type === 2 && fm.r4096) {
-      // 2012-era caches: angles use 4096 steps per circle
-      const k = Math.PI * 2 / 4096;
-      const ax = (dx & 4095) * k, ay = (dy & 4095) * k, az = (dz & 4095) * k;
-      const sx = Math.sin(ax), cx = Math.cos(ax), sy = Math.sin(ay), cy = Math.cos(ay), sz = Math.sin(az), cz = Math.cos(az);
-      for (const l of labels) {
-        if (l >= groups.length) continue;
-        for (const v of groups[l]) {
-          let x = X[v] - ox, y = Y[v] - oy, z = Z[v] - oz, t;
-          if (az !== 0) { t = sz * y + cz * x; y = cz * y - sz * x; x = t; }
-          if (ax !== 0) { t = cx * y - sx * z; z = sx * y + cx * z; y = t; }
-          if (ay !== 0) { t = sy * z + cy * x; z = cy * z - sy * x; x = t; }
-          X[v] = Math.round(x) + ox; Y[v] = Math.round(y) + oy; Z[v] = Math.round(z) + oz;
-        }
-      }
     } else if (type === 2) {
-      const rx = (dx & 255) * 8, ry = (dy & 255) * 8, rz = (dz & 255) * 8;
+      const rx = rs ? dx & 4095 : (dx & 255) * 8, ry = rs ? dy & 4095 : (dy & 255) * 8, rz = rs ? dz & 4095 : (dz & 255) * 8;
       for (const l of labels) {
         if (l >= groups.length) continue;
         for (const v of groups[l]) {
           let x = X[v] - ox, y = Y[v] - oy, z = Z[v] - oz, t;
-          if (rz !== 0) { const s = SINE[rz], c = COSINE[rz]; t = (s * y + c * x) >> 16; y = (c * y - s * x) >> 16; x = t; }
-          if (rx !== 0) { const s = SINE[rx], c = COSINE[rx]; t = (c * y - s * z) >> 16; z = (s * y + c * z) >> 16; y = t; }
-          if (ry !== 0) { const s = SINE[ry], c = COSINE[ry]; t = (s * z + c * x) >> 16; z = (c * z - s * x) >> 16; x = t; }
+          if (rz !== 0) { const s = sin[rz], c = cos[rz]; t = (s * y + c * x) >> 16; y = (c * y - s * x) >> 16; x = t; }
+          if (rx !== 0) { const s = sin[rx], c = cos[rx]; t = (c * y - s * z) >> 16; z = (s * y + c * z) >> 16; y = t; }
+          if (ry !== 0) { const s = sin[ry], c = cos[ry]; t = (s * z + c * x) >> 16; z = (c * z - s * x) >> 16; x = t; }
           X[v] = x + ox; Y[v] = y + oy; Z[v] = z + oz;
         }
       }
@@ -199,12 +194,11 @@ export function applyFrame(m, frame, fm) {
   }
 }
 
-// Frame archive file: u16 count (top bit set = 2-byte index), then per frame: u16 file, u16 framemap, u16 n, n * (u8/u16 idx, i16 x, i16 y, i16 z)
-export function parseFrames(dv) {
+// Frame archive file: u16 count, then per frame: u16 file, u16 framemap, u16 n, n * (idx, i16 x, i16 y, i16 z).
+// idx is u8 for OSRS and u16 when `wide`, as RuneScape skeletons can have more than 255 parts.
+export function parseFrames(dv, wide = false) {
   let p = 0;
-  let count = dv.getUint16(p); p += 2;
-  const wide = (count & 0x8000) !== 0; // newer caches: transform index is 2 bytes
-  count &= 0x7FFF;
+  const count = dv.getUint16(p); p += 2;
   const out = new Map();
   for (let i = 0; i < count; i++) {
     const file = dv.getUint16(p), fm = dv.getUint16(p + 2), n = dv.getUint16(p + 4); p += 6;

@@ -36,13 +36,3 @@ p = os.path.join(R, 'definitions/loaders/ObjectLoader.java'); s = open(p).read()
 open(p, 'w').write(s.replace('def.setRotated(true)', 'def.setIsRotated(true)').replace('def.setHollow(true)', 'def.setIsHollow(true)'))
 p = os.path.join(R, 'definitions/ModelDefinition.java'); s = open(p).read()
 open(p, 'w').write(s.replace('private transient int[][] vertexGroups;', 'public transient int[][] vertexGroups;'))
-
-# RS2 (2012-era) models: the flags byte has more bits than "face render types",
-# and the trailing extra data is laid out differently, so read only what is needed.
-p = os.path.join(R, 'definitions/loaders/ModelLoader.java'); s = open(p).read()
-a = s.index('void decodeType1'); b = s.index('void decodeOldFormat')
-seg = s[a:b].replace('if (var12 == 1)', 'if ((var12 & 1) == 1)')
-i = seg.index('\t\tvar2.setOffset(var26);\n\t\tvar53 = var2.readUnsignedByte();')
-j = seg.index('\t\t}\n', i) + 4
-seg = seg[:i] + seg[j:]
-open(p, 'w').write(s[:a] + seg + s[b:])

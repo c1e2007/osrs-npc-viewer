@@ -4,12 +4,12 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--text); fon
 body { display:flex; flex-direction:column; }
 header { padding:10px 16px; background:var(--panel); border-bottom:2px solid #4a4236; display:flex; flex-wrap:wrap; gap:10px 24px; align-items:center; }
 h1 { font-size:20px; margin:0; color:var(--accent); }
-h1 small { color:var(--muted); font-size:12px; font-weight:normal; margin-left:6px; }
+#cache { background:var(--card); color:var(--text); border:1px solid var(--accent); border-radius:6px; padding:6px 8px; font-size:14px; }
 nav { display:flex; gap:6px; }
 .tab { background:var(--card); color:var(--text); border:1px solid #5a5040; padding:6px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
 .tab.on { background:var(--accent); color:#1b1a17; border-color:var(--accent); font-weight:600; }
 .tools { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:14px; }
-.tools input[type=search], .tools select, #cache { background:var(--card); color:var(--text); border:1px solid #5a5040; border-radius:6px; padding:6px 8px; }
+.tools input[type=search], .tools select { background:var(--card); color:var(--text); border:1px solid #5a5040; border-radius:6px; padding:6px 8px; }
 #status { color:var(--muted); }
 #scroller { flex:1; overflow-y:auto; }
 #grid { position:relative; width:100%; }
