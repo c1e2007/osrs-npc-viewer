@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSRS NPC &amp; Object Viewer</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>OSRS NPC &amp; Object Viewer <small>cache rev 243</small></h1>
+  <nav>
+    <button class="tab on" data-kind="npc">NPCs</button>
+    <button class="tab" data-kind="loc">Objects</button>
+  </nav>
+  <div class="tools">
+    <input id="filter" type="search" placeholder="Filter by name…" autocomplete="off">
+    <select id="sort">
+      <option value="id">Sort: ID</option>
+      <option value="name">Sort: Name</option>
+      <option value="combat">Sort: Combat level</option>
+    </select>
+    <label><input id="animonly" type="checkbox"> Animated only</label>
+    <span id="status"></span>
+  </div>
+</header>
+<main id="scroller"><div id="grid"><div id="spacer"></div></div></main>
+
+<div id="modal" hidden>
+  <div class="panel">
+    <div class="phead">
+      <div><h2 id="m-title"></h2><div id="m-sub"></div></div>
+      <button id="close" title="Close">✕</button>
+    </div>
+    <div class="pbody">
+      <div id="view"></div>
+      <aside>
+        <div class="controls">
+          <button id="pause">Pause</button>
+          <button id="stop">Stop</button>
+          <label>Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"> <span id="speed-val">1x</span></label>
+        </div>
+        <div id="anim-note"></div>
+        <h3>Its own animations</h3>
+        <div id="own" class="anims"></div>
+        <h3>Other animations on the same skeleton (<span id="others-count">0</span>)</h3>
+        <input id="others-filter" type="search" placeholder="Find animation number…" autocomplete="off">
+        <div id="others" class="anims"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

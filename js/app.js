@@ -1,0 +1,204 @@
+import { fetchGz, parseModel, mergeModels, parseFrames } from './model.js';
+import { Viewer } from './viewer.js';
+
+const CELL = 96, GRID = 10, CARD_W = 150, CARD_H = 160;
+const NPC_ANIM_NAMES = ['Standing', 'Walking', 'Running', 'Turn around', 'Turn left', 'Turn right', 'Idle turn left', 'Idle turn right', 'Crawling'];
+
+const state = { kind: 'npc', data: { npc: null, loc: null }, list: [], textures: {} };
+const $ = (s) => document.querySelector(s);
+const grid = $('#grid'), spacer = $('#spacer'), scroller = $('#scroller');
+
+// ---------- data ----------
+async function loadKind(kind) {
+  if (state.data[kind]) return state.data[kind];
+  $('#status').textContent = 'Loading…';
+  const raw = await (await fetch(`data/${kind}s.json`)).json();
+  const items = raw.map((r, i) => kind === 'npc'
+    ? { kind, thumb: i, id: r[0], name: r[1], combat: r[2], size: r[3], models: r[4], recolor: r[5], retexture: r[6], sx: r[7], sy: r[8], sz: r[7], anims: r[9], fm: r[10] }
+    : { kind, thumb: i, id: r[0], name: r[1], combat: -1, size: r[2], models: r[4], recolor: r[5], retexture: r[6], sx: r[7], sy: r[8], sz: r[9], anims: [r[10]], fm: r[11] });
+  state.data[kind] = items;
+  return items;
+}
+
+function applyFilter() {
+  const items = state.data[state.kind] || [];
+  const q = $('#filter').value.trim().toLowerCase();
+  const animOnly = $('#animonly').checked;
+  let list = items.filter((it) => (!q || it.name.toLowerCase().includes(q)) && (!animOnly || it.fm >= 0));
+  const sort = $('#sort').value;
+  if (sort === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+  else if (sort === 'combat') list = list.slice().sort((a, b) => b.combat - a.combat || a.name.localeCompare(b.name));
+  state.list = list;
+  $('#status').textContent = `${list.length.toLocaleString()} ${state.kind === 'npc' ? 'NPCs' : 'objects'}`;
+  scroller.scrollTop = 0;
+  layout();
+}
+
+// ---------- virtual grid ----------
+let cols = 1;
+function layout() {
+  cols = Math.max(1, Math.floor(grid.clientWidth / CARD_W));
+  const rows = Math.ceil(state.list.length / cols);
+  spacer.style.height = rows * CARD_H + 'px';
+  draw();
+}
+
+function cardHtml(it) {
+  const sheet = Math.floor(it.thumb / (GRID * GRID)), c = it.thumb % (GRID * GRID);
+  const bx = -(c % GRID) * CELL, by = -Math.floor(c / GRID) * CELL;
+  const lvl = it.combat > 0 ? `<span class="lvl">lvl ${it.combat}</span>` : '';
+  const anim = it.fm >= 0 ? '<span class="anim" title="Has animations">▶</span>' : '';
+  return `<div class="thumb" style="background-image:url(data/thumbs/${it.kind}/${sheet}.webp);background-position:${bx}px ${by}px"></div>` +
+    `<div class="name">${escapeHtml(it.name)}</div><div class="meta">#${it.id} ${lvl}${anim}</div>`;
+}
+
+let drawPending = false;
+function draw() {
+  drawPending = false;
+  const top = scroller.scrollTop, h = scroller.clientHeight;
+  const first = Math.max(0, Math.floor(top / CARD_H) - 2);
+  const last = Math.min(Math.ceil(state.list.length / cols), Math.ceil((top + h) / CARD_H) + 2);
+  const offset = (grid.clientWidth - cols * CARD_W) / 2;
+  let html = '';
+  for (let r = first; r < last; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (i >= state.list.length) break;
+      html += `<div class="card" data-i="${i}" style="left:${offset + c * CARD_W}px;top:${r * CARD_H}px">${cardHtml(state.list[i])}</div>`;
+    }
+  }
+  spacer.innerHTML = html;
+}
+scroller.addEventListener('scroll', () => { if (!drawPending) { drawPending = true; requestAnimationFrame(draw); } });
+window.addEventListener('resize', layout);
+spacer.addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card) openItem(state.list[+card.dataset.i]);
+});
+
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- viewer ----------
+let viewer = null;
+const modelCache = new Map(), frameCache = new Map(), fmCache = new Map(), animListCache = new Map();
+const getModel = (id) => { if (!modelCache.has(id)) modelCache.set(id, fetchGz(`data/m/${id}.bin`).then(parseModel).catch(() => null)); return modelCache.get(id); };
+const getFrames = (a) => { if (!frameCache.has(a)) frameCache.set(a, fetchGz(`data/fr/${a}.bin`).then(parseFrames)); return frameCache.get(a); };
+const getFm = (id) => { if (!fmCache.has(id)) fmCache.set(id, fetch(`data/fm/${id}.json`).then((r) => r.json())); return fmCache.get(id); };
+const getAnimList = (fm) => { if (!animListCache.has(fm)) animListCache.set(fm, fetch(`data/anims/${fm}.json`).then((r) => r.json())); return animListCache.get(fm); };
+
+let current = null;
+async function openItem(it) {
+  current = it;
+  location.hash = `${it.kind}/${it.id}`;
+  $('#modal').hidden = false;
+  $('#m-title').textContent = it.name;
+  $('#m-sub').textContent = `${it.kind === 'npc' ? 'NPC' : 'Object'} #${it.id}` + (it.combat > 0 ? ` · combat ${it.combat}` : '') + ` · models ${it.models.join(', ')}`;
+  $('#own').innerHTML = ''; $('#others').innerHTML = ''; $('#others-filter').value = ''; $('#anim-note').textContent = '';
+  if (!viewer) viewer = new Viewer($('#view'));
+  viewer.resize();
+  viewer.textures = state.textures;
+  const parts = (await Promise.all(it.models.map(getModel))).filter(Boolean);
+  if (current !== it) return;
+  if (!parts.length) { $('#anim-note').textContent = 'Model could not be loaded.'; return; }
+  const model = mergeModels(parts, it.recolor, it.retexture, it.sx, it.sy, it.sz);
+  viewer.setModel(model);
+  await buildAnimLists(it);
+}
+
+async function buildAnimLists(it) {
+  const own = $('#own'), others = $('#others'), note = $('#anim-note');
+  if (it.fm < 0) {
+    const hasAnim = it.anims.some((a) => a >= 0);
+    note.textContent = hasAnim
+      ? 'This one uses the newer skeleton animation system, which the viewer can\'t play yet.'
+      : 'No animations for this one.';
+    $('#others-count').textContent = '0';
+    return;
+  }
+  const list = await getAnimList(it.fm);
+  if (current !== it) return;
+  const ownIds = new Set();
+  const mk = (sid, label, parent) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.className = 'animbtn';
+    b.onclick = () => playSeq(sid, list[sid], b);
+    parent.appendChild(b);
+    return b;
+  };
+  let firstBtn = null;
+  it.anims.forEach((sid, i) => {
+    if (sid < 0 || ownIds.has(sid) || !list[sid]) return;
+    ownIds.add(sid);
+    const b = mk(sid, `${it.kind === 'npc' ? NPC_ANIM_NAMES[i] : 'Idle'} (${sid})`, own);
+    firstBtn = firstBtn || b;
+  });
+  const rest = Object.keys(list).map(Number).filter((s) => !ownIds.has(s)).sort((a, b) => a - b);
+  $('#others-count').textContent = rest.length;
+  for (const sid of rest) mk(sid, `Animation ${sid}`, others);
+  if (firstBtn) firstBtn.click();
+}
+
+async function playSeq(sid, seq, btn) {
+  document.querySelectorAll('.animbtn.on').forEach((b) => b.classList.remove('on'));
+  btn.classList.add('on');
+  const [frameIds, lengths] = seq;
+  const archives = [...new Set(frameIds.map((f) => f >>> 16))];
+  const loaded = await Promise.all(archives.map(getFrames));
+  const byArchive = new Map(archives.map((a, i) => [a, loaded[i]]));
+  const frames = [];
+  for (let i = 0; i < frameIds.length; i++) {
+    const fr = byArchive.get(frameIds[i] >>> 16)?.get(frameIds[i] & 0xFFFF);
+    if (!fr) continue;
+    frames.push({ frame: fr, fmId: fr.fm, len: lengths[i] });
+  }
+  const fms = await Promise.all([...new Set(frames.map((f) => f.fmId))].map(async (id) => [id, await getFm(id)]));
+  const fmMap = new Map(fms);
+  frames.forEach((f) => { f.fm = fmMap.get(f.fmId); });
+  if (!btn.classList.contains('on')) return;
+  viewer.play({ frames });
+  $('#anim-note').textContent = `Playing animation ${sid} · ${frames.length} frames`;
+}
+
+function closeModal() {
+  $('#modal').hidden = true;
+  if (viewer) viewer.clear();
+  current = null;
+  history.replaceState(null, '', location.pathname);
+}
+
+// ---------- ui wiring ----------
+async function setKind(kind) {
+  state.kind = kind;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.kind === kind));
+  $('#sort option[value=combat]').hidden = kind !== 'npc';
+  if (kind !== 'npc' && $('#sort').value === 'combat') $('#sort').value = 'id';
+  await loadKind(kind);
+  applyFilter();
+}
+
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setKind(t.dataset.kind)));
+let ft;
+$('#filter').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(applyFilter, 150); });
+$('#sort').addEventListener('change', applyFilter);
+$('#animonly').addEventListener('change', applyFilter);
+$('#close').addEventListener('click', closeModal);
+$('#others-filter').addEventListener('input', () => {
+  const q = $('#others-filter').value.trim();
+  document.querySelectorAll('#others .animbtn').forEach((b) => { b.hidden = q && !b.textContent.includes(q); });
+});
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+$('#pause').addEventListener('click', () => { if (!viewer) return; viewer.paused = !viewer.paused; $('#pause').textContent = viewer.paused ? 'Play' : 'Pause'; });
+$('#speed').addEventListener('input', () => { if (viewer) viewer.speed = +$('#speed').value; $('#speed-val').textContent = $('#speed').value + 'x'; });
+$('#stop').addEventListener('click', () => { if (viewer) viewer.stop(); document.querySelectorAll('.animbtn.on').forEach((b) => b.classList.remove('on')); $('#anim-note').textContent = ''; });
+
+(async function init() {
+  state.textures = await (await fetch('data/textures.json')).json();
+  const m = location.hash.match(/^#(npc|loc)\/(\d+)$/);
+  await setKind(m ? m[1] : 'npc');
+  if (m) {
+    const it = state.data[m[1]].find((x) => x.id === +m[2]);
+    if (it) openItem(it);
+  }
+})();
