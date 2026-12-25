@@ -16,13 +16,14 @@ A website where you can scroll through every NPC and object in RuneScape, see a 
 |---|---|---|---|
 | Old School, rev 243 (Dec 16, 2026) | 14,087 | 30,763 | about 14,200 |
 | RuneScape 2, build 736 (Oct 9, 2012), from the [OpenRS2 Archive](https://archive.openrs2.org) | 14,249 | 29,486 | 17,812 |
+| RuneScape after the Evolution of Combat (June 22, 2013), from the OpenRS2 Archive | 15,357 | 31,044 | 19,732 |
 
 Not supported yet: Old School's newer "skeletal" animations (about 1,100; around 400 NPCs use them for their idle pose). Textured faces show a plain colour instead of the full texture.
 
 ## Rebuilding the data
 
 - Old School: `tools/build.sh <cache-tag>` downloads a cache from [abextm/osrs-cache](https://github.com/abextm/osrs-cache), decodes it and rewrites `data/`.
-- RuneScape 2: `tools/build_rs2.sh <cache-folder> <name>` reads a downloaded cache folder and writes `data/<name>/`.
+- RuneScape 2 and 2013: `tools/build_rs2.sh <cache-folder> <name>` reads a downloaded cache folder and writes `data/<name>/`. Add `new` at the end for 2013-era caches.
 
 Both need git, Python 3 with Pillow, and Java 17 or newer.
 

@@ -2,6 +2,7 @@
 # cache unpacked by disk2raw.py, and writes defs.txt for the Java extractor.
 import sys, os, struct, collections
 raw, outp = sys.argv[1], sys.argv[2]
+NEW = len(sys.argv) > 3 and sys.argv[3] == 'new'  # 2013+: u16 counts in bases and frames
 
 class Buf:
     def __init__(s, b): s.b = b; s.p = 0
@@ -129,6 +130,8 @@ def seq(b):
                     s.u24(); [s.u16() for _ in range(k - 1)]
         elif op == 19: s.u8(); s.u8()
         elif op == 20: s.u8(); s.u16(); s.u16()
+        elif op == 22: s.i32()
+        elif op == 24: s.u16()
         elif op == 249: s.params()
         else:
             unknown['seq %d' % op] += 1; break
@@ -188,6 +191,8 @@ def loc(b):
         elif op == 162: s.i32()
         elif op == 163: s.p += 4
         elif op in (170, 171): s.smart()
+        elif op in (196, 197): s.u8()
+        elif op == 198: pass
         elif op == 173: s.u16(); s.u16()
         elif op == 249: s.params()
         else:
@@ -198,7 +203,8 @@ def loc(b):
 import json, gzip
 seqs = {}
 for g, f, b in files(20):
-    r = seq(b)
+    try: r = seq(b)
+    except IndexError: unknown['seq parse error'] += 1; continue
     if r: seqs[(g << 7) | f] = r
 bass = {f: bas(b) for g, f, b in files(2) if g == 32}
 npcs = []
@@ -213,12 +219,22 @@ os.makedirs(out, exist_ok=True)
 # bases (framemaps): u8 n, types[n], flags[n], parts u16[n], counts[n], labels
 bases = {}
 for g, f, b in files(1):
-    n = b[0]; p = 1
+    if NEW: n = (b[0] << 8) | b[1]; p = 2
+    else: n = b[0]; p = 1
     types = list(b[p:p+n]); p += n
     p += n + 2 * n
-    counts = list(b[p:p+n]); p += n
-    labels = []
-    for c in counts: labels.append(list(b[p:p+c])); p += c
+    if NEW:
+        # 2013+: label counts and labels are unsigned smarts
+        r = Buf(b); r.p = p
+        def usmart():
+            if r.b[r.p] < 128: return r.u8()
+            return r.u16() - 32768
+        counts = [usmart() for _ in range(n)]
+        labels = [[usmart() for _ in range(c)] for c in counts]
+    else:
+        counts = list(b[p:p+n]); p += n
+        labels = []
+        for c in counts: labels.append(list(b[p:p+c])); p += c
     bases[g] = (types, labels)
 os.makedirs(os.path.join(out, 'fm'), exist_ok=True)
 for bid, (types, labels) in bases.items():
@@ -231,22 +247,23 @@ cur = None; body = []; count = 0
 def flush_frames(g):
     global body, count
     if count:
-        data = struct.pack('>H', count) + b''.join(body)
+        data = struct.pack('>H', count | (0x8000 if NEW else 0)) + b''.join(body)
         with gzip.open(os.path.join(out, 'fr', '%d.bin' % g), 'wb', compresslevel=9) as fh: fh.write(data)
     body = []; count = 0
 for g, f, b in files(0):
     if cur is not None and g != cur: flush_frames(cur)
     cur = g
-    if len(b) < 4: continue
-    bid = (b[1] << 8) | b[2]; n = b[3]
+    if len(b) < 5: continue
+    if b[0] >= 2: bid = (b[1] << 8) | b[2]; n = (b[3] << 8) | b[4]; fo = 5
+    else: bid = (b[1] << 8) | b[2]; n = b[3]; fo = 4
     if bid not in bases: continue
     types = bases[bid][0]
-    s = Buf(b); s.p = 4 + n
+    s = Buf(b); s.p = fo + n
     idx = []; xs = []; ys = []; zs = []
     last = -1
     try:
         for i in range(min(n, len(types))):
-            fl = b[4 + i]
+            fl = b[fo + i]
             if fl == 0: continue
             if types[i] != 0:
                 for j in range(i - 1, last, -1):
@@ -267,7 +284,7 @@ for g, f, b in files(0):
     frame_base[(g << 16) | f] = bid
     rec = struct.pack('>HHH', f, bid, len(idx))
     for k in range(len(idx)):
-        rec += struct.pack('>Bhhh', idx[k], max(-32768, min(32767, xs[k])), max(-32768, min(32767, ys[k])), max(-32768, min(32767, zs[k])))
+        rec += struct.pack('>Hhhh' if NEW else '>Bhhh', idx[k], max(-32768, min(32767, xs[k])), max(-32768, min(32767, ys[k])), max(-32768, min(32767, zs[k])))
     body.append(rec); count += 1
 if cur is not None: flush_frames(cur)
 

@@ -6,7 +6,9 @@ import java.util.*;
  * For caches whose configs are decoded elsewhere: reads items.txt
  * (kind|models|recolor|retexture|sx|sy|sz per line), writes every model used
  * as m/<id>.bin and renders thumbnail sheets per kind, in file order.
- * Usage: java ModelsAndThumbs <rawDir> <outDir> <items.txt>
+ * Usage: java ModelsAndThumbs <rawDir> <outDir> <items.txt> [om01]
+ * With "om01", the model files in <outDir>/m were already written (by another
+ * decoder) and are read back for the thumbnails.
  */
 public class ModelsAndThumbs
 {
@@ -24,15 +26,53 @@ public class ModelsAndThumbs
 		return new short[][]{f, r};
 	}
 
+	static ModelDefinition readOm01(Path p)
+	{
+		try (java.io.DataInputStream d = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.util.zip.GZIPInputStream(Files.newInputStream(p)))))
+		{
+			if (d.readInt() != 0x4F4D3031) return null;
+			ModelDefinition m = new ModelDefinition();
+			int vc = d.readInt(), fc = d.readInt(), flags = d.readUnsignedByte();
+			m.priority = d.readByte();
+			m.vertexCount = vc; m.faceCount = fc;
+			m.vertexX = new int[vc]; m.vertexY = new int[vc]; m.vertexZ = new int[vc];
+			boolean big = (flags & 32) != 0;
+			for (int i = 0; i < vc; i++)
+			{
+				m.vertexX[i] = big ? d.readInt() : d.readShort();
+				m.vertexY[i] = big ? d.readInt() : d.readShort();
+				m.vertexZ[i] = big ? d.readInt() : d.readShort();
+			}
+			m.faceIndices1 = new int[fc]; m.faceIndices2 = new int[fc]; m.faceIndices3 = new int[fc];
+			for (int i = 0; i < fc; i++)
+			{
+				if (vc > 65535) { m.faceIndices1[i] = d.readInt(); m.faceIndices2[i] = d.readInt(); m.faceIndices3[i] = d.readInt(); }
+				else { m.faceIndices1[i] = d.readUnsignedShort(); m.faceIndices2[i] = d.readUnsignedShort(); m.faceIndices3[i] = d.readUnsignedShort(); }
+			}
+			m.faceColors = new short[fc];
+			for (int i = 0; i < fc; i++) m.faceColors[i] = d.readShort();
+			if ((flags & 1) != 0) { m.faceTransparencies = new byte[fc]; d.readFully(m.faceTransparencies); }
+			if ((flags & 2) != 0) { m.faceTextures = new short[fc]; for (int i = 0; i < fc; i++) m.faceTextures[i] = d.readShort(); }
+			if ((flags & 4) != 0) { m.faceRenderTypes = new byte[fc]; d.readFully(m.faceRenderTypes); }
+			return m;
+		}
+		catch (Exception e)
+		{
+			return null;
+		}
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		Extractor.raw = Paths.get(args[0]);
 		Path out = Paths.get(args[1]);
 		List<String> lines = Files.readAllLines(Paths.get(args[2]));
+		boolean om01 = args.length > 3 && args[3].equals("om01");
+		if (om01) Extractor.modelSource = id -> readOm01(out.resolve("m/" + id + ".bin"));
 		Set<Integer> models = new TreeSet<>();
 		for (String l : lines) for (int m : ints(l.split("\\|", -1)[1])) models.add(m);
 		int ok = 0, bad = 0;
-		for (int id : models)
+		if (!om01) for (int id : models)
 		{
 			byte[] b = Extractor.read(7, id, 0);
 			if (b == null) { bad++; continue; }

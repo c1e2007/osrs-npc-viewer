@@ -38,8 +38,8 @@ export function parseModel(dv) {
   if (flags & 2) for (let i = 0; i < fc; i++) tex[i] = i16();
   const rtype = new Uint8Array(fc);
   if (flags & 4) for (let i = 0; i < fc; i++) rtype[i] = u8();
-  const vgroup = new Int16Array(vc).fill(-1);
-  if (flags & 8) for (let i = 0; i < vc; i++) vgroup[i] = u8();
+  const vgroup = new Int32Array(vc).fill(-1);
+  if (flags & 8) for (let i = 0; i < vc; i++) { const g = (flags & 128) ? u16() : u8(); vgroup[i] = g === 65535 ? -1 : g; }
   const agroup = new Int16Array(fc).fill(-1);
   if (flags & 16) for (let i = 0; i < fc; i++) agroup[i] = u8();
   return { vc, fc, vx, vy, vz, fa, fb, fc3: fcc, color, alpha, tex, rtype, vgroup, agroup };
@@ -54,7 +54,7 @@ export function mergeModels(parts, recolor, retexture, sx = 128, sy = 128, sz = 
     vx: new Int32Array(vc), vy: new Int32Array(vc), vz: new Int32Array(vc),
     fa: new Int32Array(fc), fb: new Int32Array(fc), fc3: new Int32Array(fc),
     color: new Uint16Array(fc), alpha: new Uint8Array(fc), tex: new Int16Array(fc),
-    rtype: new Uint8Array(fc), vgroup: new Int16Array(vc), agroup: new Int16Array(fc),
+    rtype: new Uint8Array(fc), vgroup: new Int32Array(vc), agroup: new Int16Array(fc),
   };
   let vo = 0, fo = 0;
   for (const m of parts) {
@@ -199,16 +199,19 @@ export function applyFrame(m, frame, fm) {
   }
 }
 
-// Frame archive file: u16 count, then per frame: u16 file, u16 framemap, u16 n, n * (u8 idx, i16 x, i16 y, i16 z)
+// Frame archive file: u16 count (top bit set = 2-byte index), then per frame: u16 file, u16 framemap, u16 n, n * (u8/u16 idx, i16 x, i16 y, i16 z)
 export function parseFrames(dv) {
   let p = 0;
-  const count = dv.getUint16(p); p += 2;
+  let count = dv.getUint16(p); p += 2;
+  const wide = (count & 0x8000) !== 0; // newer caches: transform index is 2 bytes
+  count &= 0x7FFF;
   const out = new Map();
   for (let i = 0; i < count; i++) {
     const file = dv.getUint16(p), fm = dv.getUint16(p + 2), n = dv.getUint16(p + 4); p += 6;
-    const idx = new Uint8Array(n), x = new Int16Array(n), y = new Int16Array(n), z = new Int16Array(n);
+    const idx = new Uint16Array(n), x = new Int16Array(n), y = new Int16Array(n), z = new Int16Array(n);
     for (let k = 0; k < n; k++) {
-      idx[k] = dv.getUint8(p); x[k] = dv.getInt16(p + 1); y[k] = dv.getInt16(p + 3); z[k] = dv.getInt16(p + 5); p += 7;
+      if (wide) { idx[k] = dv.getUint16(p); p += 2; } else { idx[k] = dv.getUint8(p); p += 1; }
+      x[k] = dv.getInt16(p); y[k] = dv.getInt16(p + 2); z[k] = dv.getInt16(p + 4); p += 6;
     }
     out.set(file, { fm, n, idx, x, y, z });
   }

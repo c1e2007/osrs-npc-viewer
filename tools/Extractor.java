@@ -310,11 +310,15 @@ public class Extractor
 		System.out.println("done");
 	}
 
+	public interface ModelSource { ModelDefinition get(int id); }
+	public static ModelSource modelSource = null;
+
 	static ModelDefinition[] loadParts(int[] ids) throws IOException
 	{
 		List<ModelDefinition> l = new ArrayList<>();
 		for (int id : ids)
 		{
+			if (modelSource != null) { ModelDefinition m = modelSource.get(id); if (m != null) l.add(m); continue; }
 			byte[] b = read(7, id, 0);
 			if (b == null) continue;
 			try { l.add(modelLoader.load(id, b)); } catch (Exception e) { }
