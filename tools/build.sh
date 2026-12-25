@@ -30,7 +30,8 @@ javac -nowarn -cp "$WORK/classes" -d "$WORK/classes" "$HERE/Extractor.java" "$HE
 
 # 3. extract
 java -Xmx6g -cp "$WORK/classes" Extractor "$WORK/raw" "$WORK/data"
-rm -rf "$SITE/data"; mkdir -p "$SITE/data"
+# only the OSRS files: data/rs736 and data/rs2013 come from build-rs.sh
+rm -rf "$SITE"/data/{m,fr,fm,anims,thumbs} "$SITE"/data/*.json; mkdir -p "$SITE/data"
 cp -r "$WORK/data/m" "$WORK/data/fr" "$WORK/data/fm" "$WORK/data/anims" "$WORK/data/"*.json "$SITE/data/"
 python3 -I "$HERE/towebp.py" "$WORK/data/thumbs" "$SITE/data/thumbs"
 echo "done"

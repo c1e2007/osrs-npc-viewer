@@ -16,7 +16,9 @@ export function parseModel(dv) {
   const u16 = () => { const v = dv.getUint16(p); p += 2; return v; };
   const i16 = () => { const v = dv.getInt16(p); p += 2; return v; };
   const i32 = () => { const v = dv.getInt32(p); p += 4; return v; };
-  if (i32() !== 0x4F4D3031) throw new Error('bad model');
+  const magic = i32();
+  if (magic !== 0x4F4D3031 && magic !== 0x4F4D3032) throw new Error('bad model');
+  const wide = magic === 0x4F4D3032; // 16-bit vertex and face labels
   const vc = i32(), fc = i32(), flags = u8(); i8();
   const big = flags & 32;
   const vx = new Int32Array(vc), vy = new Int32Array(vc), vz = new Int32Array(vc);
@@ -39,9 +41,9 @@ export function parseModel(dv) {
   const rtype = new Uint8Array(fc);
   if (flags & 4) for (let i = 0; i < fc; i++) rtype[i] = u8();
   const vgroup = new Int16Array(vc).fill(-1);
-  if (flags & 8) for (let i = 0; i < vc; i++) vgroup[i] = u8();
+  if (flags & 8) for (let i = 0; i < vc; i++) vgroup[i] = wide ? i16() : u8();
   const agroup = new Int16Array(fc).fill(-1);
-  if (flags & 16) for (let i = 0; i < fc; i++) agroup[i] = u8();
+  if (flags & 16) for (let i = 0; i < fc; i++) agroup[i] = wide ? i16() : u8();
   return { vc, fc, vx, vy, vz, fa, fb, fc3: fcc, color, alpha, tex, rtype, vgroup, agroup };
 }
 
@@ -126,12 +128,20 @@ for (let i = 0; i < 2048; i++) {
   COSINE[i] = Math.trunc(65536 * Math.cos(i * 0.0030679615));
 }
 
+// RuneScape (2012-13) frames use 4096 angle units per turn, OSRS uses 256.
+const SINE12 = new Int32Array(4096), COSINE12 = new Int32Array(4096);
+for (let i = 0; i < 4096; i++) {
+  SINE12[i] = Math.round(65536 * Math.sin(i * Math.PI / 2048));
+  COSINE12[i] = Math.round(65536 * Math.cos(i * Math.PI / 2048));
+}
+
 export function resetAnim(m) {
   m.vx.set(m.baseX); m.vy.set(m.baseY); m.vz.set(m.baseZ); m.alpha.set(m.baseAlpha);
 }
 
 // frame: { n, idx:Int.., x, y, z }, fm: { t:[types], m:[[labels]] }
-export function applyFrame(m, frame, fm) {
+export function applyFrame(m, frame, fm, rs = false) {
+  const sin = rs ? SINE12 : SINE, cos = rs ? COSINE12 : COSINE;
   let ox = 0, oy = 0, oz = 0;
   const X = m.vx, Y = m.vy, Z = m.vz, groups = m.groups;
   for (let k = 0; k < frame.n; k++) {
@@ -152,14 +162,14 @@ export function applyFrame(m, frame, fm) {
         for (const v of groups[l]) { X[v] += dx; Y[v] += dy; Z[v] += dz; }
       }
     } else if (type === 2) {
-      const rx = (dx & 255) * 8, ry = (dy & 255) * 8, rz = (dz & 255) * 8;
+      const rx = rs ? dx & 4095 : (dx & 255) * 8, ry = rs ? dy & 4095 : (dy & 255) * 8, rz = rs ? dz & 4095 : (dz & 255) * 8;
       for (const l of labels) {
         if (l >= groups.length) continue;
         for (const v of groups[l]) {
           let x = X[v] - ox, y = Y[v] - oy, z = Z[v] - oz, t;
-          if (rz !== 0) { const s = SINE[rz], c = COSINE[rz]; t = (s * y + c * x) >> 16; y = (c * y - s * x) >> 16; x = t; }
-          if (rx !== 0) { const s = SINE[rx], c = COSINE[rx]; t = (c * y - s * z) >> 16; z = (s * y + c * z) >> 16; y = t; }
-          if (ry !== 0) { const s = SINE[ry], c = COSINE[ry]; t = (s * z + c * x) >> 16; z = (c * z - s * x) >> 16; x = t; }
+          if (rz !== 0) { const s = sin[rz], c = cos[rz]; t = (s * y + c * x) >> 16; y = (c * y - s * x) >> 16; x = t; }
+          if (rx !== 0) { const s = sin[rx], c = cos[rx]; t = (c * y - s * z) >> 16; z = (s * y + c * z) >> 16; y = t; }
+          if (ry !== 0) { const s = sin[ry], c = cos[ry]; t = (s * z + c * x) >> 16; z = (c * z - s * x) >> 16; x = t; }
           X[v] = x + ox; Y[v] = y + oy; Z[v] = z + oz;
         }
       }
@@ -184,16 +194,18 @@ export function applyFrame(m, frame, fm) {
   }
 }
 
-// Frame archive file: u16 count, then per frame: u16 file, u16 framemap, u16 n, n * (u8 idx, i16 x, i16 y, i16 z)
-export function parseFrames(dv) {
+// Frame archive file: u16 count, then per frame: u16 file, u16 framemap, u16 n, n * (idx, i16 x, i16 y, i16 z).
+// idx is u8 for OSRS and u16 when `wide`, as RuneScape skeletons can have more than 255 parts.
+export function parseFrames(dv, wide = false) {
   let p = 0;
   const count = dv.getUint16(p); p += 2;
   const out = new Map();
   for (let i = 0; i < count; i++) {
     const file = dv.getUint16(p), fm = dv.getUint16(p + 2), n = dv.getUint16(p + 4); p += 6;
-    const idx = new Uint8Array(n), x = new Int16Array(n), y = new Int16Array(n), z = new Int16Array(n);
+    const idx = new Uint16Array(n), x = new Int16Array(n), y = new Int16Array(n), z = new Int16Array(n);
     for (let k = 0; k < n; k++) {
-      idx[k] = dv.getUint8(p); x[k] = dv.getInt16(p + 1); y[k] = dv.getInt16(p + 3); z[k] = dv.getInt16(p + 5); p += 7;
+      if (wide) { idx[k] = dv.getUint16(p); p += 2; } else { idx[k] = dv.getUint8(p); p += 1; }
+      x[k] = dv.getInt16(p); y[k] = dv.getInt16(p + 2); z[k] = dv.getInt16(p + 4); p += 6;
     }
     out.set(file, { fm, n, idx, x, y, z });
   }
