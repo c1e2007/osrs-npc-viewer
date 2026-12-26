@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RuneScape 3D map, December 2026</title>
+<link rel="stylesheet" href="css/rs3.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar" class="box">
+  <a href="./">&larr; Viewer</a>
+  <a href="rs3-npcs.html">NPCs (2026)</a>
+  <button id="openmap">World map (M)</button>
+  <input id="tx" type="number" title="Tile east"> <input id="ty" type="number" title="Tile north"> <button id="go">Go</button>
+  <label>Floors <select id="level"><option>0</option><option>1</option><option>2</option><option selected>3</option></select></label>
+  <label>Distance <select id="radius"><option value="0">Near</option><option value="1" selected>Normal</option><option value="2">Far (heavy)</option></select></label>
+</div>
+<div id="info" class="box">
+  <div id="status">Starting…</div>
+  <small>Drag to look. WASD to fly, E / Q up and down, Shift for speed, scroll to move forward and back.</small>
+</div>
+<div id="world" class="box" hidden><div>Click anywhere to go there. Gold is where you are.</div><canvas id="w" width="1024" height="1600"></canvas></div>
+<script type="module" src="js/rs3/map.js"></script>
+</body>
+</html>

@@ -10,6 +10,12 @@ A website where you can scroll through every NPC and object in Old School RuneSc
 - **3D viewer:** click a card to spin and zoom the model.
 - **Animations:** the viewer lists the NPC's own animations (standing, walking, running and turning), plus every other animation that uses the same skeleton, so you can try attack, death and emote animations on it too. Objects with animations (fires, waterfalls and so on) play as well.
 
+## 3D map and newer NPCs (December 2026)
+
+`map.html` is a fly-around 3D map of RuneScape as of December 2026, and `rs3-npcs.html` shows that game's NPCs. Both read the cache (build 952) straight from the [OpenRS2 Archive](https://archive.openrs2.org) in your browser and keep what they fetched, so the first visit to an area is slow. The repository holds only a list of NPC names (`python -I tools/rs3_build.py` rebuilds it).
+
+Still rough: some ground shows dark patches, some leaves may be missing, water is flat, nothing animates, and the map has no NPCs on it because the game files do not say where they stand.
+
 ## Switching caches
 
 The menu at the top picks which game cache you are browsing.

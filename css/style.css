@@ -46,3 +46,5 @@ aside h3 { font-size:13px; color:var(--muted); margin:14px 0 6px; font-weight:60
 .hint { color:var(--muted); font-size:12px; margin:6px 0 0; }
 #fx-info { color:var(--muted); margin-top:14px; line-height:1.4; }
 [hidden] { display:none !important; }
+
+.rs3 { color: inherit; border: 1px solid #c9a23a; border-radius: 4px; padding: 4px 8px; text-decoration: none; white-space: nowrap; }
